@@ -1,0 +1,46 @@
+[package]
+name = "nunchaku"
+default-run = "nunchaku"
+version = "0.1.0"
+description = "A minimal desktop client for Claude Code"
+authors = ["MooseDevPJS"]
+repository = "https://github.com/MooseDevPJS/Nunchaku"
+edition = "2021"
+
+[lib]
+name = "nunchaku_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api", "protocol-asset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+dirs = "6"
+tokio = { version = "1.54.1", features = ["process", "time", "io-util", "rt", "sync", "macros"] }
+tauri-plugin-dialog = "2"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-opener = "2"
+ignore = "0.4"
+base64 = "0.22"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-process = "2.4.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "3.1"
+libc = "0.2"
+
+# Test helper: runs the same project tools from the command line, so browser
+# tests of the UI use the real Rust code (see vite.config.ts, NK_LIVE=1).
+[[bin]]
+name = "nk-dev"
+path = "src/bin/nk-dev.rs"
+required-features = ["nk-dev"]
+
+[features]
+# Only for the browser test bridge: cargo build --bin nk-dev --features nk-dev
+nk-dev = []

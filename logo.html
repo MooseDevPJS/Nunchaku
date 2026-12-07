@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nunchaku — mark</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #030605;
+        overflow: hidden;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      h1 {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: clamp(40px, 10vh, 104px);
+        margin: 0;
+        text-align: center;
+        font: 400 12px/1 ui-monospace, "JetBrainsMono Nerd Font", monospace;
+        text-transform: uppercase;
+        color: #dcebe3;
+        letter-spacing: 0.9em;
+        text-indent: 0.9em;
+        opacity: 0;
+        transition:
+          opacity 2.2s ease,
+          letter-spacing 2.8s cubic-bezier(0.16, 0.8, 0.2, 1),
+          text-indent 2.8s cubic-bezier(0.16, 0.8, 0.2, 1);
+      }
+      h1.on {
+        opacity: 0.82;
+        letter-spacing: 0.58em;
+        text-indent: 0.58em;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="k" aria-hidden="true"></canvas>
+    <h1 id="s">Nunchaku</h1>
+    <script type="module">
+      import { createLogo } from "/src/lib/logo/nunchaku-gl.ts";
+      const q = new URLSearchParams(location.search);
+      const freeze = q.has("t") ? parseFloat(q.get("t")) : null;
+      const icon = q.has("icon");
+      if (icon) document.getElementById("s").remove();
+      createLogo(document.getElementById("k"), { pixel: q.has("px") ? +q.get("px") : 2, transparent: false, freeze, fill: icon ? 0.86 : 0.8, interactive: !icon });
+      setTimeout(() => document.getElementById("s").classList.add("on"), freeze !== null ? 0 : 1700);
+    </script>
+  </body>
+</html>
