@@ -1,7 +1,7 @@
 [package]
 name = "nunchaku"
 default-run = "nunchaku"
-version = "0.1.0"
+version = "0.1.1"
 description = "A minimal desktop client for Claude Code"
 authors = ["MooseDevPJS"]
 repository = "https://github.com/MooseDevPJS/Nunchaku"
