@@ -104,9 +104,26 @@
   // timing to stdout, so animation smoothness can be measured on real hardware.
   async function bench() {
     const { invoke } = await import("@tauri-apps/api/core");
-    if ((await invoke<string | null>("dev_env", { name: "NK_BENCH" })) !== "1") return;
+    const mode = await invoke<string | null>("dev_env", { name: "NK_BENCH" });
+    if (mode !== "1" && mode !== "themes") return;
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     await wait(2500);
+    // NK_BENCH=themes: switch themes the way a click does, several times.
+    if (mode === "themes") {
+      settingsOpen = true;
+      await wait(1200);
+      const cards = [...document.querySelectorAll<HTMLButtonElement>(".sheet .card .pv")];
+      await invoke("dev_log", { msg: `themes: ${cards.length} cards` });
+      for (let i = 0; i < 8 && cards.length; i++) {
+        const b = cards[(i * 3 + 1) % cards.length];
+        const r = b.getBoundingClientRect();
+        b.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
+        await wait(900);
+        await invoke("dev_log", { msg: `theme switch ${i + 1} ok` });
+      }
+      await invoke("dev_log", { msg: "done" });
+      return;
+    }
     const run = async (label: string, act: () => void) => {
       const gaps: number[] = [];
       let last = performance.now();
