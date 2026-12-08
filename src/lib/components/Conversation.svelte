@@ -122,6 +122,22 @@
     if (pinned) tick().then(() => scroller && (scroller.scrollTop = scroller.scrollHeight));
   });
 
+  // A search result asked to show this message: bring it into view and flash it.
+  $effect(() => {
+    const id = store.focus;
+    if (!id || !chat.messages.some((m) => m.id === id)) return;
+    pinned = false;
+    setTimeout(() => {
+      const el = scroller?.querySelector<HTMLElement>(`[data-mid="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+      el.classList.remove("found");
+      void el.offsetWidth;
+      el.classList.add("found");
+      store.focus = null;
+    }, 450);
+  });
+
   const last = $derived([...chat.messages].reverse().find((m) => !m.queued));
   const waiting = $derived(store.busy && (last?.role === "user" || (last?.role === "assistant" && last.parts.length === 0)));
   const status = $derived(store.asking[chat.id] ? "Waiting for your answer" : (store.activity[chat.id] ?? (waiting ? "Thinking" : "Working")));
@@ -133,7 +149,7 @@
       {@const lastMsg = i === chat.messages.length - 1}
       {#if m.role === "user"}
         {@const cmd = textOf(m).match(/^\/(\S+)([\s\S]*)$/)}
-        <div class="user" class:queued={m.queued} in:rise={{ delay: delayFor(i) }} use:menu={userMenu(m)}>
+        <div class="user" data-mid={m.id} class:queued={m.queued} in:rise={{ delay: delayFor(i) }} use:menu={userMenu(m)}>
           {#each m.parts as p}
             {#if p.kind === "text"}
               <div class="bubble" use:fly={i >= chat.messages.length - 2}>{#if cmd}<span class="slash">/{cmd[1]}</span>{cmd[2]}{:else}{p.text}{/if}</div>
@@ -193,6 +209,7 @@
               <header>
                 <span class="sic"><TerminalSquare size={14} strokeWidth={1.7} /></span>
                 <code class="scmd">{stripAnsi(p.command)}</code>
+                {#if p.hook}<span class="scode">after edits</span>{/if}
                 {#if p.running}
                   <span class="spin"><LoaderCircle size={13} strokeWidth={1.8} /></span>
                   <button class="uact" onclick={() => store.stopShell(p.id)} title="Stop command" aria-label="Stop command"><StopIcon size={11} strokeWidth={0} fill="currentColor" /></button>
@@ -206,7 +223,7 @@
           {/if}
         {/each}
       {:else if m.parts.length || m.meta}
-        <article class="assistant" in:rise={{ delay: delayFor(i) }} use:menu={replyMenu(m)}>
+        <article class="assistant" data-mid={m.id} in:rise={{ delay: delayFor(i) }} use:menu={replyMenu(m)}>
           {#each m.parts as p, pi}
             {@const streaming = lastMsg && store.busy && pi === m.parts.length - 1}
             {#if p.kind === "text"}
@@ -267,6 +284,20 @@
     opacity: 0.62;
     box-shadow: inset 0 0 0 1px var(--line-strong);
     background: transparent;
+  }
+  .user:global(.found) .bubble,
+  .assistant:global(.found) {
+    animation: found 1.6s var(--ease-out);
+  }
+  @keyframes found {
+    0%,
+    30% {
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 45%, transparent);
+      background-color: var(--accent-soft);
+    }
+  }
+  .assistant:global(.found) {
+    border-radius: var(--r-md);
   }
   .shot {
     max-width: min(320px, 70%);

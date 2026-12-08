@@ -37,8 +37,14 @@ On Linux, self-update works for the AppImage.
   ready to continue here.
 - **Git.** Branch and changes in the header, commit / push / pull request, and
   chats in their own worktree.
+- **Command palette** (Ctrl K): jump to any chat, search inside every message,
+  switch model, effort, permissions or theme, export a chat as Markdown.
+- **Notifications** when a long reply lands or Claude needs you while you're elsewhere.
+- **Project tools.** MCP servers on/off per folder, and a command to run after
+  Claude edits files (formatter, tests), its output shared with Claude.
 - **Themes.** Follows the Omarchy theme by default; every colour, the background
-  (transparent, solid or an image) and the fonts are editable and saveable.
+  (transparent, solid or an image), the fonts, and rounded or square corners are
+  editable and saveable.
 
 ## Develop
 

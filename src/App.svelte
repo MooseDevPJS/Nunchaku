@@ -14,13 +14,52 @@
   import GitChip from "./lib/components/GitChip.svelte";
   import TodoPanel from "./lib/components/TodoPanel.svelte";
   import ProjectSheet from "./lib/components/ProjectSheet.svelte";
+  import CommandPalette, { type PaletteAction } from "./lib/components/CommandPalette.svelte";
+  import { MODELS, MODES } from "./lib/chats.svelte";
+  import { EFFORTS } from "./lib/components/Effort.svelte";
+  import { copyText } from "./lib/contextmenu.svelte";
+  import { updater } from "./lib/updater.svelte";
+  import { Command, GitBranchPlus, SlidersHorizontal, FileDown, Copy as CopyIcon, FoldVertical, Square as StopIcon, RefreshCw, GitCompareArrows as ChangesIcon, Gauge, ShieldCheck, Square, Squircle } from "@lucide/svelte";
   import { EDIT_TOOLS } from "./lib/chats.svelte";
   import { GitCompareArrows } from "@lucide/svelte";
   import { fly } from "svelte/transition";
   import ContextMenu from "./lib/components/ContextMenu.svelte";
   import { menu } from "./lib/contextmenu.svelte";
   import { SquarePen, PanelLeft as PanelIcon, Settings2 } from "@lucide/svelte";
+  let paletteOpen = $state(false);
+  /** Everything the command palette can do, from wherever you are. */
+  const paletteActions = $derived.by((): PaletteAction[] => {
+    const chat = store.active;
+    const pid = store.project?.id;
+    const a: PaletteAction[] = [
+      { id: "new", group: "Actions", label: "New chat", shortcut: "Ctrl N", icon: SquarePen, run: () => (store.newChat(), composer?.focus()) },
+      ...(pid ? [{ id: "wt", group: "Actions" as const, label: "New chat in a worktree", icon: GitBranchPlus, run: () => (store.newChat(pid, { worktree: true }), composer?.focus()) }] : []),
+      { id: "side", group: "Actions", label: sidebarOpen ? "Hide sidebar" : "Show sidebar", shortcut: "Ctrl B", icon: PanelIcon, run: () => setSidebar(!sidebarOpen) },
+      { id: "settings", group: "Actions", label: "Settings", shortcut: "Ctrl ,", icon: Settings2, run: () => (settingsOpen = true) },
+      ...(pid ? [{ id: "proj", group: "Actions" as const, label: "Project settings", hint: store.project?.name, icon: SlidersHorizontal, run: () => (projectSheet = pid) }] : []),
+    ];
+    if (chat) {
+      a.push(
+        { id: "changes", group: "Actions", label: "Show changes", icon: ChangesIcon, run: () => ((projectSheet = null), (changesOpen = true)) },
+        { id: "compact", group: "Actions", label: "Compact conversation", icon: FoldVertical, run: () => (store.prefill = "/compact ") },
+        { id: "export", group: "Actions", label: "Export chat as Markdown…", icon: FileDown, run: () => store.exportChat(chat) },
+        { id: "copy", group: "Actions", label: "Copy chat as Markdown", icon: CopyIcon, run: () => copyText(store.markdown(chat)) },
+      );
+      if (store.busy) a.push({ id: "stop", group: "Actions", label: "Stop Claude", icon: StopIcon, run: () => store.stop() });
+    }
+    a.push({ id: "update", group: "Actions", label: "Check for updates", icon: RefreshCw, run: () => ((settingsOpen = true), updater.check()) });
+    for (const m of MODELS) a.push({ id: "m:" + m.id, group: "Model", label: `Use ${m.name}`, hint: m.id === store.model ? "current" : m.note, glyph: m.id, run: () => (store.model = m.id) });
+    for (const e of EFFORTS) a.push({ id: "e:" + e.id, group: "Effort", label: `Effort: ${e.name}`, hint: e.id === store.effort ? "current" : undefined, icon: Gauge, run: () => (store.effort = e.id) });
+    for (const m of MODES) a.push({ id: "p:" + m.id, group: "Permissions", label: `Permissions: ${m.name}`, hint: m.id === store.mode ? "current" : m.note, icon: ShieldCheck, run: () => store.setMode(m.id) });
+    a.push(
+      { id: "c:r", group: "Look", label: "Rounded corners", hint: appearance.corners === "rounded" ? "current" : undefined, icon: Squircle, run: () => appearance.setCorners("rounded") },
+      { id: "c:s", group: "Look", label: "Square corners", hint: appearance.corners === "square" ? "current" : undefined, icon: Square, run: () => appearance.setCorners("square") },
+    );
+    return a;
+  });
+
   const appMenu = () => [
+    { label: "Command palette", icon: Command, shortcut: "Ctrl K", action: () => (paletteOpen = true) },
     { label: "New chat", icon: SquarePen, shortcut: "Ctrl N", disabled: !store.projects.length, action: () => (store.newChat(), composer?.focus()) },
     { label: sidebarOpen ? "Hide sidebar" : "Show sidebar", icon: PanelIcon, shortcut: "Ctrl B", action: () => setSidebar(!sidebarOpen) },
     { label: "Settings", icon: Settings2, shortcut: "Ctrl ,", action: () => (settingsOpen = true) },
@@ -153,7 +192,10 @@
 
   function onKey(e: KeyboardEvent) {
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === "n") {
+    if (mod && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      paletteOpen = !paletteOpen;
+    } else if (mod && e.key.toLowerCase() === "n") {
       e.preventDefault();
       store.newChat();
       composer?.focus();
@@ -262,6 +304,7 @@
 </div>
 
 <ContextMenu />
+<CommandPalette bind:open={paletteOpen} actions={paletteActions} />
 
 <style>
   .preview-desktop {

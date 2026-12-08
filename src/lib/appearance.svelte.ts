@@ -130,7 +130,17 @@ export function thumbUrl(path: string | null, width = 360): string | null {
   return null;
 }
 
+export type Corners = "rounded" | "square";
+const CORNERS_KEY = "nunchaku.corners.v1";
+
 class Appearance {
+  /** App-wide shape, kept across themes: rounded, or every corner square. */
+  corners = $state<Corners>((localStorage.getItem(CORNERS_KEY) as Corners) === "square" ? "square" : "rounded");
+  setCorners(c: Corners) {
+    this.corners = c;
+    localStorage.setItem(CORNERS_KEY, c);
+  }
+
   custom = $state<Theme[]>([]);
   omarchy = $state<OmarchyTheme[]>([]);
   liveColors = $state<Partial<Palette>>({});
@@ -359,6 +369,7 @@ export function applyAppearance(root: HTMLElement) {
   const p = appearance.palette(theme);
   for (const t of TOKENS) root.style.setProperty(`--${t.key}`, p[t.key]);
 
+  root.dataset.corners = appearance.corners;
   const bg = theme.background;
   root.dataset.bg = bg.mode;
   root.style.setProperty("--window-alpha", `${bg.mode === "transparent" ? bg.opacity : 100}%`);

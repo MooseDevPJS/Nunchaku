@@ -315,7 +315,7 @@ pub async fn session_close(chat_id: String, sessions: State<'_, Sessions>) -> Re
 /// account) and `get_usage` (plan limits) without sending anything to the
 /// model, so it costs no usage. Used before a chat has its own session.
 #[tauri::command]
-pub async fn claude_probe(cwd: Option<String>, custom_path: Option<String>) -> Result<Value, String> {
+pub async fn claude_probe(cwd: Option<String>, custom_path: Option<String>, extra: Option<Vec<Value>>) -> Result<Value, String> {
     let bin = find_claude(custom_path.as_deref()).ok_or("Claude Code is not installed")?;
     let dir = cwd.map(|c| expand(&c)).filter(|p| p.is_dir()).or_else(dirs::home_dir).ok_or("no folder")?;
     let mut cmd = command(&bin);
@@ -324,8 +324,16 @@ pub async fn claude_probe(cwd: Option<String>, custom_path: Option<String>) -> R
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let stdout = child.stdout.take().ok_or("no stdout")?;
-    for (id, subtype) in [("init", "initialize"), ("usage", "get_usage")] {
-        let msg = json!({ "type": "control_request", "request_id": id, "request": { "subtype": subtype } });
+    // Always initialize and read usage; callers can add more ({id, request}),
+    // e.g. MCP server status or toggling a server.
+    let mut requests = vec![
+        json!({ "id": "init", "request": { "subtype": "initialize" } }),
+        json!({ "id": "usage", "request": { "subtype": "get_usage" } }),
+    ];
+    requests.extend(extra.unwrap_or_default());
+    let total = requests.len();
+    for r in &requests {
+        let msg = json!({ "type": "control_request", "request_id": r["id"], "request": r["request"] });
         stdin.write_all(format!("{msg}\n").as_bytes()).await.map_err(|e| e.to_string())?;
     }
     stdin.flush().await.map_err(|e| e.to_string())?;
@@ -342,7 +350,7 @@ pub async fn claude_probe(cwd: Option<String>, custom_path: Option<String>) -> R
             if let Some(id) = r.get("request_id").and_then(Value::as_str) {
                 out.insert(id.to_string(), r.get("response").cloned().unwrap_or(json!({ "error": r.get("error") })));
             }
-            if out.len() == 2 {
+            if out.len() == total {
                 break;
             }
         }

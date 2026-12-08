@@ -156,7 +156,7 @@ class Account {
     if (!force && this.commands[key] && this.usage?.at && Date.now() - this.usage.at < 120_000) return Promise.resolve();
     const running = this.probing.get(key);
     if (running) return running;
-    const p = invoke<any>("claude_probe", { cwd, customPath: this.customPath || null })
+    const p = invoke<any>("claude_probe", { cwd, customPath: this.customPath || null, extra: null })
       .then((r) => {
         this.setCommands(key, r?.init?.commands);
         this.setPlanUsage(r?.usage);
@@ -223,6 +223,35 @@ export async function writeSession(chatId: string, message: unknown): Promise<vo
 export async function closeSession(chatId: string): Promise<void> {
   if (devLive) return post("/__cli/close", { chatId });
   if (inTauri) await invoke("session_close", { chatId });
+}
+
+export interface McpServer {
+  name: string;
+  status: string; // connected, pending, failed, needs-auth, disabled
+  scope?: string;
+  transport?: string;
+}
+
+/** MCP servers Claude Code would load in this folder, and their state. */
+export async function mcpStatus(cwd: string): Promise<McpServer[]> {
+  if (!inTauri) return [{ name: "github", status: "connected", scope: "user", transport: "http" }, { name: "postgres", status: "disabled", scope: "project", transport: "stdio" }];
+  const r = await invoke<any>("claude_probe", { cwd, customPath: account.customPath || null, extra: [{ id: "mcp", request: { subtype: "mcp_status" } }] });
+  return r?.mcp?.mcpServers ?? [];
+}
+
+/** Turns a server on or off for this folder (Claude Code remembers it). */
+export async function mcpToggle(cwd: string, name: string, enabled: boolean): Promise<McpServer[]> {
+  if (!inTauri) return (await mcpStatus(cwd)).map((m) => (m.name === name ? { ...m, status: enabled ? "connected" : "disabled" } : m));
+  const r = await invoke<any>("claude_probe", {
+    cwd,
+    customPath: account.customPath || null,
+    extra: [
+      { id: "toggle", request: { subtype: "mcp_toggle", serverName: name, enabled } },
+      { id: "mcp", request: { subtype: "mcp_status" } },
+    ],
+  });
+  if (r?.toggle?.error) throw new Error(String(r.toggle.error));
+  return r?.mcp?.mcpServers ?? [];
 }
 
 /** Project tools in Rust (src-tauri/src/tools.rs): files, images, CLAUDE.md, sessions, git. */

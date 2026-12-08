@@ -7,7 +7,7 @@
   import Logo from "./Logo.svelte";
   import { row } from "../motion";
   import { menu, copyText } from "../contextmenu.svelte";
-  import { MessageSquare, Pencil, Copy, Trash2, FolderOpen, SquarePen as NewIcon, FolderMinus, SlidersHorizontal, GitBranchPlus, Download } from "@lucide/svelte";
+  import { MessageSquare, Pencil, Copy, Trash2, FolderOpen, SquarePen as NewIcon, FolderMinus, SlidersHorizontal, GitBranchPlus, Download, FileDown } from "@lucide/svelte";
   import { inTauri } from "../claude.svelte";
 
   async function reveal(path: string) {
@@ -20,6 +20,7 @@
       { label: "Open", icon: MessageSquare, action: () => (store.activeId = c.id) },
       { label: "Rename", icon: Pencil, shortcut: "F2", action: () => (store.renaming = c.id) },
       { label: "Copy title", icon: Copy, action: () => copyText(c.title) },
+      { label: "Export as Markdown…", icon: FileDown, action: () => { const chat = store.chats.find((x) => x.id === c.id); if (chat) store.exportChat(chat); } },
       "sep" as const,
       { label: "Delete chat", icon: Trash2, danger: true, action: () => store.removeChat(c.id) },
     ];

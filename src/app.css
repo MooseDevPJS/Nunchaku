@@ -122,6 +122,21 @@ html:not([data-bg="solid"]) {
   --faint: color-mix(in oklab, var(--muted) 35%, var(--foreground));
 }
 
+/* ---------- Square corners (Settings → Customize → Corners) ----------
+   Every rounded edge in the app goes square: panels, buttons, pills,
+   avatars, scrollbars, focus rings. */
+html[data-corners="square"] {
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+}
+html[data-corners="square"] *,
+html[data-corners="square"] *::before,
+html[data-corners="square"] *::after,
+html[data-corners="square"] ::-webkit-scrollbar-thumb {
+  border-radius: 0 !important;
+}
+
 /* ---------- Selection ----------
    The interface itself can't be selected (dragging a slider or a menu must
    never paint the page blue). Conversation text, code and fields can. */

@@ -224,6 +224,30 @@ const BFS =
   "gl_FragColor=on?vec4(uInk*.6,1.):vec4(uBg,1.);}";
 
 // ---------- the logo ----------
+/**
+ * The whirl's angle over one cycle (seconds), with "energy" (0-1) for how much
+ * the rest of the body reacts. Spin up, two turns at a steady speed, then the
+ * stick crosses its rest angle still at that speed: from there it's a damped
+ * spring whose starting velocity is the spin's, so the motion never brakes or
+ * jumps. It overshoots past the held stick, swings back, and settles.
+ */
+const SPIN = 9; // rad/s at full speed
+const SPIN_UP = 0.45;
+const TURNS = 4 * Math.PI;
+const SWING = 8; // rad/s, the pendulum's own frequency once released
+const DAMP = 2.2; // how fast the swing dies away (1/s)
+const RELEASE = SPIN_UP + (TURNS - 0.5 * SPIN * SPIN_UP) / SPIN;
+function whirl(c: number): { angle: number; energy: number } {
+  if (c <= SPIN_UP) {
+    const k = c / SPIN_UP;
+    return { angle: 0.5 * SPIN * SPIN_UP * k * k, energy: k * k * (3 - 2 * k) };
+  }
+  if (c <= RELEASE) return { angle: 0.5 * SPIN * SPIN_UP + SPIN * (c - SPIN_UP), energy: 1 };
+  const t = c - RELEASE;
+  const fade = Math.exp(-DAMP * t);
+  return { angle: TURNS + (SPIN / SWING) * fade * Math.sin(SWING * t), energy: Math.exp(-DAMP * 0.75 * t) };
+}
+
 export function createLogo(canvas: HTMLCanvasElement, opts: LogoOptions = {}) {
   const o = { pixel: 2, transparent: true, interactive: true, whirl: true, freeze: null as number | null, instant: false, fill: 0.86, ...opts };
   const pal: LogoPalette = { ...DEFAULTS, ...(opts.palette ?? {}) };
@@ -326,18 +350,19 @@ export function createLogo(canvas: HTMLCanvasElement, opts: LogoOptions = {}) {
     let dB: V3 = [Math.sin(tilt), -Math.cos(tilt), 0];
     let chainDir: V3 = [1, 0, 0];
 
-    // Whirl: every 7s the free stick swings round on the chain, twice.
+    // Whirl: every 7.5s the free stick is thrown round the chain twice. It
+    // keeps its speed through the last turn, so its momentum carries it on
+    // past the held stick, then it swings back like a pendulum and settles.
     let w = 0;
     if (o.whirl && !calm && e > 3) {
-      const cyc = (e - 3) % 7.5;
-      const ramp = ease(cyc / 0.5) * (1 - ease((cyc - 2.2) / 0.9));
-      const ph = easeOut(cyc / 3.1) * Math.PI * 4;
-      w = ramp;
-      // the held stick snaps up and back as it throws
-      dA = rot(dA, [0, 0, 1], -0.5 * ramp * Math.sin(ph * 0.5 + 0.4));
-      chainDir = rot(chainDir, norm([0.2, 0.3, 1]), ph * 0.25 * ramp);
-      dB = rot(dB, norm([0.55, 0.25, 0.8]), ph); // swings out toward the viewer, clear of the held stick
-      dB = norm(add(scl(dB, 1), scl(chainDir, 0.25 * ramp)));
+      const { angle, energy } = whirl((e - 3) % 7.5);
+      w = energy;
+      // the held stick snaps up and back as it throws, and answers the swing
+      dA = rot(dA, [0, 0, 1], -0.5 * w * Math.sin(angle * 0.5 + 0.4));
+      // the chain whips along with the stick but never winds up
+      chainDir = rot(chainDir, norm([0.2, 0.3, 1]), 0.32 * w * Math.sin(angle));
+      dB = rot(dB, norm([0.55, 0.25, 0.8]), angle); // swings out toward the viewer, clear of the held stick
+      dB = norm(add(dB, scl(chainDir, 0.25 * w)));
     }
     // a gentle sway the rest of the time
     const sway = calm ? 0 : 0.08 * Math.sin(t * 0.9) * (1 - w);

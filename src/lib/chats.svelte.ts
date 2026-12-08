@@ -1,5 +1,6 @@
 import { account, inTauri, hasCli, devLive, startSession, writeSession, closeSession, tool, runShell, killShell } from "./claude.svelte";
 import type { EffortId } from "./components/Effort.svelte";
+import { notify } from "./notify.svelte";
 
 /** A permission prompt from Claude Code, waiting on (or answered by) the user. */
 export interface Ask {
@@ -44,7 +45,7 @@ export type Part =
       task?: TaskInfo;
     }
   | { kind: "image"; thumb: string; name?: string }
-  | { kind: "shell"; id: string; command: string; output: string; code?: number | null; running: boolean; shared?: boolean }
+  | { kind: "shell"; id: string; command: string; output: string; code?: number | null; running: boolean; shared?: boolean; hook?: boolean }
   | { kind: "error"; text: string }
   | { kind: "note"; text: string }
   | { kind: "compact"; pre: number; post: number };
@@ -101,6 +102,8 @@ export interface Project {
   /** Defaults for new chats in this project. */
   model?: ModelId;
   effort?: EffortId;
+  /** Runs after a reply in which Claude edited files (formatter, tests…). */
+  afterEdit?: string;
 }
 
 export const MODELS = [
@@ -594,7 +597,9 @@ class Store {
   }
 
   private turnEnded(chat: Chat, live: Live) {
+    const done = live.turn;
     live.turn = null;
+    if (done) this.afterTurn(chat, done);
     live.lastUse = Date.now();
     chat.updatedAt = Date.now();
     const next = live.queue.find((m) => !chat.messages.some((x, i) => x === m && chat.messages[i + 1]?.role === "assistant"));
@@ -602,6 +607,19 @@ class Store {
     else this.idle(chat);
     this.refreshContext(chat);
     this.save();
+  }
+
+  /** Tell the user when a long reply lands somewhere they aren't looking, and run the project's after-edit command. */
+  private afterTurn(chat: Chat, turn: Turn) {
+    const secs = (Date.now() - turn.started) / 1000;
+    const elsewhere = chat.id !== this.activeId;
+    if (secs > 15 || elsewhere) {
+      const reply = textOf(turn.msg).replace(/\s+/g, " ").trim();
+      notify.send(chat.title, reply || "Claude finished.", { force: elsewhere });
+    }
+    const project = this.projects.find((p) => p.id === chat.projectId);
+    const edited = turn.msg.parts.some((p) => p.kind === "tool" && EDIT_TOOLS.has(p.name) && p.done && !p.isError);
+    if (project?.afterEdit?.trim() && edited) this.runShell(project.afterEdit.trim(), { chat, hook: true });
   }
 
   private idle(chat: Chat) {
@@ -708,8 +726,8 @@ class Store {
   }
 
   /** `!command`: runs it in the project; its output goes to Claude with the next message. */
-  async runShell(command: string) {
-    let chat = this.active;
+  async runShell(command: string, opts: { chat?: Chat; hook?: boolean } = {}) {
+    let chat = opts.chat ?? this.active;
     if (!chat) {
       const projectId = this.draftProjectId ?? this.projects[0]?.id;
       if (!projectId) return;
@@ -718,7 +736,7 @@ class Store {
       this.activeId = chat.id;
     }
     const id = uid();
-    chat.messages.push({ id: uid(), role: "shell", parts: [{ kind: "shell", id, command, output: "", running: true }] });
+    chat.messages.push({ id: uid(), role: "shell", parts: [{ kind: "shell", id, command, output: "", running: true, hook: opts.hook }] });
     const part = chat.messages[chat.messages.length - 1].parts[0] as Extract<Part, { kind: "shell" }>;
     chat.updatedAt = Date.now();
     const c = chat;
@@ -743,6 +761,50 @@ class Store {
   stopShell(id: string) {
     killShell(id);
   }
+
+  // ---------- Export ----------
+
+  /** The chat as Markdown: your messages, Claude's replies, tool calls in brief. */
+  markdown(chat: Chat): string {
+    const out = [`# ${chat.title}`, ""];
+    for (const m of chat.messages) {
+      if (m.role === "user") out.push("## You", "", textOf(m) || "_(image)_", "");
+      else if (m.role === "shell")
+        for (const p of m.parts) p.kind === "shell" && out.push("```console", `$ ${p.command}`, stripAnsi(p.output), "```", "");
+      else {
+        out.push("## Claude", "");
+        for (const p of m.parts) {
+          if (p.kind === "text" && p.text.trim()) out.push(p.text.trim(), "");
+          else if (p.kind === "tool") {
+            const i = p.input ?? {};
+            const target = i.command ?? i.file_path ?? i.pattern ?? i.url ?? i.description ?? "";
+            out.push(`> **${p.name}** ${target ? "`" + String(target).split("\n")[0] + "`" : ""}`, "");
+          } else if (p.kind === "error") out.push(`> **Error:** ${p.text}`, "");
+          else if (p.kind === "compact") out.push("_Conversation compacted._", "");
+        }
+      }
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+
+  async exportChat(chat: Chat): Promise<string | null> {
+    const md = this.markdown(chat);
+    if (!inTauri) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+      a.download = `${chat.title.replace(/[^\w\- ]+/g, "").trim() || "chat"}.md`;
+      a.click();
+      return a.download;
+    }
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const path = await save({ defaultPath: `${chat.title.replace(/[^\w\- ]+/g, "").trim() || "chat"}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
+    if (!path) return null;
+    await tool("write_text", { path, text: md });
+    return path;
+  }
+
+  /** A message to scroll to and flash (from search). */
+  focus = $state<string | null>(null);
 
   // ---------- Sessions started in a terminal ----------
 
@@ -805,6 +867,8 @@ class Store {
       reason: req.decision_reason || req.description || (req.blocked_path ? `Needs access to ${req.blocked_path}` : undefined),
     };
     this.countAsks(chat);
+    const what = req.tool_name === "Bash" ? `run ${req.input?.command ?? "a command"}` : req.tool_name === "ExitPlanMode" ? "start on its plan" : `use ${req.tool_name}`;
+    notify.send(`${chat.title} · needs you`, `Claude wants to ${what}`, { force: chat.id !== this.activeId });
   }
 
   private countAsks(chat: Chat) {
@@ -1098,8 +1162,9 @@ class Turn {
         this.gotResult = true;
         if (e.session_id) this.chat.sessionId = e.session_id;
         const secs = Math.round((e.duration_ms ?? Date.now() - this.started) / 1000);
-        this.msg.meta = this.wasStopped ? `${this.modelLabel} · stopped` : `${this.modelLabel} · ${secs}s`;
         const u = e.usage ?? {};
+        const used = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+        this.msg.meta = this.wasStopped ? `${this.modelLabel} · stopped` : `${this.modelLabel} · ${secs}s${used ? ` · ${fmtTokens(used)} tokens` : ""}`;
         if (!this.chat.tokens) this.chat.tokens = { input: 0, cached: 0, output: 0 };
         const t = this.chat.tokens;
         t.input += (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);

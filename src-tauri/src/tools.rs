@@ -51,6 +51,12 @@ pub async fn dispatch(cmd: &str, args: Value) -> Result<Value, String> {
             std::fs::write(&p, arg(&args, "text")?).map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
+        "write_text" => {
+            // Only where the user chose in a save dialog (chat exports).
+            let p = expand(arg(&args, "path")?);
+            std::fs::write(&p, arg(&args, "text")?).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
         "sessions_list" => sessions_list(&dir_arg(&args)?),
         "session_read" => session_read(&dir_arg(&args)?, arg(&args, "id")?),
         "git_status" => git_status(&dir_arg(&args)?).await,

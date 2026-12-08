@@ -1,5 +1,6 @@
 <script lang="ts">
   import { updater } from "../updater.svelte";
+  import { notify } from "../notify.svelte";
   import { X, RotateCcw, ImagePlus, Type, LogIn, LogOut, RefreshCw, Plus, Copy, Trash2, Check, Monitor, Pencil } from "@lucide/svelte";
   import { account, inTauri } from "../claude.svelte";
   import { appearance, applyAppearance, fileUrl, thumbUrl, TOKENS, type BackgroundMode, type Theme, type Token } from "../appearance.svelte";
@@ -205,6 +206,19 @@
       <p class="note top">Editing <strong>{theme.name}</strong>{theme.kind !== "custom" ? ". Your first change saves a copy as a new theme." : "."}</p>
 
       <section>
+        <h3>Corners</h3>
+        <div class="seg two" role="radiogroup" aria-label="Corners" style="--i: {appearance.corners === 'square' ? 1 : 0}">
+          <span class="seg-ink"></span>
+          {#each [{ id: "rounded", label: "Rounded" }, { id: "square", label: "Square" }] as c (c.id)}
+            <button role="radio" aria-checked={appearance.corners === c.id} class:on={appearance.corners === c.id} onclick={() => appearance.setCorners(c.id as "rounded" | "square")}>
+              <span class="corner {c.id}" aria-hidden="true"></span>{c.label}
+            </button>
+          {/each}
+        </div>
+        <p class="note">Applies to the whole app and every theme.</p>
+      </section>
+
+      <section>
         <h3>Background</h3>
         <div class="seg" role="radiogroup" aria-label="Background" style="--i: {MODES.findIndex((m) => m.id === theme.background.mode)}">
           <span class="seg-ink"></span>
@@ -326,6 +340,14 @@
           <input class="field" placeholder={st?.path ?? "Found automatically"} value={account.customPath} spellcheck="false" onchange={(e) => account.setCustomPath(e.currentTarget.value.trim())} aria-label="Claude Code path" />
           {#if st?.version}<p class="note">{st.version}</p>{/if}
         </div>
+      </section>
+      <section>
+        <div class="row-head">
+          <h3>Notifications</h3>
+          <button class="switch" class:on={notify.enabled} role="switch" aria-checked={notify.enabled} aria-label="Notifications" onclick={() => notify.set(!notify.enabled)}><i></i></button>
+        </div>
+        <p class="note">When Claude finishes a long reply or needs your answer while you're in another window or chat.</p>
+        {#if notify.enabled}<button class="ghost small" onclick={() => notify.send("Nunchaku", "Notifications are on.", { force: true })} disabled={!inTauri}>Send a test</button>{/if}
       </section>
       <section>
         <h3>Nunchaku</h3>
@@ -791,6 +813,55 @@
     color: var(--text-2);
     font-size: 12.5px;
     transition: color 0.2s;
+  }
+  .switch {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 22px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
+    transition: background 0.2s;
+  }
+  .switch.on {
+    background: var(--accent);
+  }
+  .switch i {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--foreground);
+    transition: transform 0.3s var(--ease-out);
+  }
+  .switch.on i {
+    transform: translateX(14px);
+    background: var(--background);
+  }
+  .seg.two {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .seg.two .seg-ink {
+    width: calc((100% - 6px) / 2);
+  }
+  .seg button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  /* A corner drawn as the shape it picks. Kept rounded in square mode so the
+     choice still shows what "Rounded" means. */
+  .corner {
+    width: 12px;
+    height: 12px;
+    border-top: 1.6px solid currentColor;
+    border-left: 1.6px solid currentColor;
+  }
+  .corner.rounded {
+    border-top-left-radius: 7px !important;
   }
   .seg button.on,
   .seg button:hover {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ChevronDown, Check } from "@lucide/svelte";
   import { pop, shrink } from "../motion";
+  import type { Snippet } from "svelte";
 
   type Item = { id: string; name: string; note?: string };
   let {
@@ -11,7 +12,18 @@
     up = false,
     ghost = false,
     title,
-  }: { items: readonly Item[]; value: string; label: string; onpick: (id: string) => void; up?: boolean; ghost?: boolean; title?: string } = $props();
+    glyph,
+  }: {
+    items: readonly Item[];
+    value: string;
+    label: string;
+    onpick: (id: string) => void;
+    up?: boolean;
+    ghost?: boolean;
+    title?: string;
+    /** Optional mark drawn before each item's name (and in the trigger). */
+    glyph?: Snippet<[string]>;
+  } = $props();
 
   let open = $state(false);
   let root: HTMLDivElement;
@@ -35,7 +47,7 @@
 
 <div class="picker" bind:this={root}>
   <button type="button" class="trigger" class:ghost class:open onclick={() => (open = !open)} aria-haspopup="listbox" aria-expanded={open} {title}>
-    {#key label}<span class="lbl">{label}</span>{/key}
+    {#key label}{#if glyph}<span class="lbl g">{@render glyph(value)}</span>{/if}<span class="lbl">{label}</span>{/key}
     <ChevronDown size={14} strokeWidth={1.8} />
   </button>
 
@@ -43,6 +55,7 @@
     <div class="menu" class:up role="listbox" aria-label={title ?? label} in:pop={{ y: up ? 6 : -6 }} out:shrink>
       {#each items as m, i (m.id)}
         <button type="button" class="opt" role="option" aria-selected={m.id === value} onclick={() => pick(m.id)} style="--i: {i}">
+          {#if glyph}<span class="og">{@render glyph(m.id)}</span>{/if}
           <span class="txt">
             <span class="n">{m.name}</span>
             {#if m.note}<span class="d">{m.note}</span>{/if}
@@ -57,6 +70,19 @@
 <style>
   .picker {
     position: relative;
+  }
+  .lbl.g {
+    display: grid;
+  }
+  .og {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin: 1px 2px 0 -2px;
+    border-radius: var(--r-sm);
+    background: var(--hover);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .lbl {
     display: inline-block;
